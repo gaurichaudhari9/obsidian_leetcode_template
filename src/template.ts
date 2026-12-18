@@ -56,13 +56,15 @@ export function buildNoteContent(
   const tags = metadata.tags?.length ? metadata.tags.join(", ") : "";
   const link = `https://leetcode.com/problems/${metadata.slug}/`;
 
-  const frontmatter = [
+    const frontmatter = [
     "---",
     `title: ${metadata.title}`,
     `number: ${metadata.number ?? ""}`,
     `difficulty: ${metadata.difficulty}`,
     `tags: [${tags}]`,
     `link: ${link}`,
+    "cssclasses:",
+    "  - no-margin",
     "---"
   ].join("\n");
 
@@ -203,56 +205,125 @@ function formatMemory(raw: string | number | undefined | null): string {
   return `${normalized} MB`;
 }
 
+
+
+
 function formatDescription(markdown: string): string {
-  const lines = markdown.split("\n");
-  const out: string[] = [];
-  let inCode = false;
+  let text = markdown
+    .replace(/&#x20;/gi, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\\\|/g, "|")
+    .replace(/\\[ \t]*\r?\n/g, "\n");
 
-  const normalizeForCheck = (line: string) =>
-    line
-      .trim()
-      .replace(/^[-*>+\s]+/, "")
-      .replace(/^\*\*/, "")
-      .replace(/\*\*$/, "");
+  // Convert ASCII table borders and rows into separate Markdown lines.
+  text = text.replace(/^\s*\+[-+]+\+\s*$/gm, "");
 
-  const shouldCode = (line: string) =>
-    /^(Input|Output|Explanation)\s*:/i.test(normalizeForCheck(line));
+  const lines = text.split(/\r?\n/);
+  const output: string[] = [];
+  let rows: string[][] = [];
 
-  const isExampleHeader = (line: string) => /^Example\b/i.test(normalizeForCheck(line));
+  const parseRow = (line: string): string[] | null => {
+    const cleaned = line.trim().replace(/\\+$/, "").trim();
+    if (!cleaned.includes("|")) return null;
+
+    const cells = cleaned
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim());
+
+    if (cells.length < 1) return null;
+    if (cells.every((cell) => /^:?-+:?$/.test(cell))) return null;
+
+    return cells;
+  };
+
+  const flushRows = () => {
+    if (!rows.length) return;
+
+    const table = rows;
+    rows = [];
+
+    const width = Math.max(...table.map((row) => row.length));
+
+    const formatRow = (row: string[]) =>
+      `| ${Array.from({ length: width }, (_, i) => row[i] ?? "").join(" | ")} |`;
+
+    output.push(formatRow(table[0]));
+    output.push(formatRow(Array(width).fill("---")));
+
+    for (const row of table.slice(1)) {
+      output.push(formatRow(row));
+    }
+
+    output.push("");
+  };
 
   for (const line of lines) {
-    if (shouldCode(line)) {
-      if (!inCode) {
-        out.push("```");
-        inCode = true;
-      }
-      out.push(line.trim());
+    if (!line.trim() && rows.length > 0) {
       continue;
     }
 
-    if (inCode) {
-      out.push("```");
-      inCode = false;
-      if (line.trim() === "") {
-        out.push("");
-        continue;
-      }
-    }
+    const row = parseRow(line);
 
-    if (isExampleHeader(line)) {
-      out.push(line);
+    if (row) {
+      rows.push(row);
       continue;
     }
 
-    out.push(line);
+    flushRows();
+
+    const label = line.trim().match(
+      /^(Input|Output|Explanation)\s*:\s*(.*)$/i
+    );
+
+    if (label) {
+      output.push(
+        `**${label[1]}:**${label[2] ? ` ${label[2]}` : ""}`
+      );
+    } else {
+      output.push(line);
+    }
   }
 
-  if (inCode) {
-    out.push("```");
+  flushRows();
+
+  // return output.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  
+  const formatted = output.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+
+
+
+  const exampleIndex = formatted.search(
+    /^(?:#{1,3}\s*)?(?:\*\*)?Example\s+1\b.*$/im
+  );
+
+  if (exampleIndex === -1) {
+    return formatted;
   }
 
-  return out.join("\n");
-}
+  const description = formatted.slice(0, exampleIndex).trim();
+  const examples = formatted.slice(exampleIndex).trim();
+
+  const quoteColumn = (content: string) =>
+    content
+      .split("\n")
+      .map((line) => (line ? `>> ${line}` : ">>"))
+      .join("\n");
+
+  return [
+    "> [!col]",
+    ">",
+    ">> [!col-md]",
+    quoteColumn(description),
+    ">",
+    ">> [!col-md]",
+    quoteColumn(examples)
+  ].join("\n");
+}`1`
+
+
+
 
 function dedupeSolutionsByCode(solutions: SubmissionSolution[]): SubmissionSolution[] {
   const seen = new Set<string>();
