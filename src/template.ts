@@ -73,6 +73,12 @@ export function buildNoteContent(
       ? formatDescription(htmlToMarkdown(metadata.content).trim())
       : strings.descriptionUnavailable;
 
+  const preparedSolutions = Array.isArray(solutions)
+    ? solutions
+    : solutions
+      ? [solutions]
+      : [];
+
   const parts: string[] = [
     frontmatter,
     `# ${metadata.title}`,
@@ -80,13 +86,45 @@ export function buildNoteContent(
     `## ${strings.descriptionHeader}`,
     descriptionBlock,
     "",
-    `## ${strings.myIdeaHeader}`,
-    strings.myIdeaPlaceholder,
-    "",
-    `## ${strings.optimalSolutionHeader}`,
-    strings.optimalSolutionPlaceholder,
+    "## Solutions",
     ""
   ];
+
+  if (preparedSolutions.length > 0) {
+    parts.push(
+      formatSolutionsSection(preparedSolutions, { language, includeHeader: false }),
+      ""
+    );
+  }
+
+  parts.push(
+    "## Optimal Solution",
+    "",
+    "%% col-start %%",
+    "%% col-break:b:primary %%",
+    "**Code**",
+    "",
+    "%% col-break:b:primary %%",
+    "**Notes & Approach**",
+    "",
+    "%% col-end %%",
+    "",
+    "## Alternative Solution",
+    "",
+    "%% col-start %%",
+    "%% col-break:b:primary %%",
+    "**Code**",
+    "",
+    "%% col-break:b:primary %%",
+    "**Notes & Approach**",
+    "",
+    "%% col-end %%",
+    "",
+    "## My Idea / Approach",
+    "",
+    "## Notes",
+    ""
+  );
 
   if (metadata.similarQuestions.length > 0) {
     const similarBlock = metadata.similarQuestions
@@ -95,17 +133,8 @@ export function buildNoteContent(
           `- ${q.title} (${q.difficulty || "?"}) — https://leetcode.com/problems/${q.slug}/`
       )
       .join("\n");
+
     parts.push(`## ${strings.similarHeader}`, similarBlock, "");
-  }
-
-  const preparedSolutions = Array.isArray(solutions)
-    ? solutions
-    : solutions
-      ? [solutions]
-      : [];
-
-  if (preparedSolutions.length > 0) {
-    parts.push(formatSolutionsSection(preparedSolutions, { language }));
   }
 
   return parts.join("\n");
